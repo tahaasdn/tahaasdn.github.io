@@ -1,59 +1,319 @@
 <!DOCTYPE html>
+<html lang="en">
 <head>
-   <title>آهنگ های عاعیعیعو عوعی عا</title> 
-</head> 
-<span>
-    سلام به این وبسایت پخش موسیقی خوش آمدید 
-</span>
- <style>
-        body {
-      margin: 0;                  
-      height: 100vh;            
-    background-color: aqua
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COMING SOON</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --purple: #b77aff;
+    --purple-soft: #9f6eff;
+    --bg: #07070c;
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+
+  /* background subtle glow */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(circle at 20% 30%, rgba(120,70,200,.12), transparent 45%),
+      radial-gradient(circle at 80% 70%, rgba(150,100,255,.10), transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* BIG static COMING SOON */
+  .hero-text {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 1;
+    pointer-events: none;
+    text-align: center;
+    user-select: none;
+  }
+
+  .hero-text h1 {
+    font-size: clamp(2.6rem, 11vw, 9rem);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    background: linear-gradient(135deg, #ffffff 0%, #d9b8ff 55%, #9f6eff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 60px rgba(160, 110, 255, 0.35);
+    animation: breathe 4s ease-in-out infinite;
+  }
+
+  .hero-text .sub {
+    margin-top: 1.2rem;
+    font-size: clamp(0.75rem, 1.6vw, 1rem);
+    letter-spacing: 0.55em;
+    text-transform: uppercase;
+    color: rgba(200, 180, 240, 0.45);
+    padding-left: 0.55em; /* balance letter-spacing */
+  }
+
+  @keyframes breathe {
+    0%, 100% { text-shadow: 0 0 50px rgba(160, 110, 255, 0.28); }
+    50%      { text-shadow: 0 0 90px rgba(180, 130, 255, 0.55); }
+  }
+
+  /* canvas layer for the under-cursor effects */
+  #fx {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  /* soft glow that sits under the cursor */
+  .cursor-glow {
+    position: fixed;
+    top: 0; left: 0;
+    width: 420px; height: 420px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(160,110,255,.16), rgba(120,70,200,0) 65%);
+    filter: blur(24px);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity .4s ease;
+    will-change: transform, opacity;
+  }
+  .cursor-glow.show { opacity: 1; }
+
+  /* ring that pulses when you move fast */
+  .cursor-ring {
+    position: fixed;
+    top: 0; left: 0;
+    width: 44px; height: 44px;
+    border: 2px solid rgba(190, 150, 255, 0.65);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    transition: opacity .3s ease;
+    will-change: transform, opacity, width, height;
+    box-shadow: 0 0 18px rgba(160, 110, 255, 0.55), inset 0 0 12px rgba(160, 110, 255, 0.25);
+  }
+  .cursor-ring.show { opacity: 1; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="hero-text">
+    <h1>COMING SOON</h1>
+    <div class="sub">TAHA_ASDN</div>
+  </div>
+
+  <div class="cursor-glow" id="glow"></div>
+  <div class="cursor-ring" id="ring"></div>
+  <canvas id="fx"></canvas>
+
+<script>
+(function () {
+  const canvas = document.getElementById('fx');
+  const ctx = canvas.getContext('2d');
+  const glow = document.getElementById('glow');
+  const ring = document.getElementById('ring');
+
+  let W, H, DPR;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width  = W * DPR;
+    canvas.height = H * DPR;
+    canvas.style.width  = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // ---------- state ----------
+  let mouseX = W / 2, mouseY = H / 2;
+  let prevX = mouseX, prevY = mouseY;
+  let smoothX = mouseX, smoothY = mouseY;
+  let active = false;
+  let speed = 0;
+
+  const particles = [];   // sparks under cursor
+  const ripples  = [];    // expanding waves under cursor
+
+  const MAX_PARTICLES = 220;
+
+  // ---------- pointer ----------
+  window.addEventListener('pointermove', (e) => {
+    prevX = mouseX; prevY = mouseY;
+    mouseX = e.clientX; mouseY = e.clientY;
+
+    if (!active) {
+      active = true;
+      glow.classList.add('show');
+      ring.classList.add('show');
     }
- </style>
- <p>
-    آهنگ های موجود در این سایت 
- </p>
- <p>
-        لطفا انداره ی صفحه رو بگذارید روی 300
- </p>
- <body style="text-align: center;">
-<body style="text-align: center;">
-                <audio controls>
-                    <source src="1.mp3"type="audio/mp3">
-            </audio>
- </body>
- <body style="text-align: center;">
-            <audio controls>
-                    <source src="2.mp3"type="audio/mp3">
-            </audio>
- </body>
- <body style="text-align: center;">
-            <audio controls>
-                    <source src="3.mp3"type="audio/mp3">
-            </audio>
- </body>
- <body style="text-align: center;">
-            <audio controls>
-                    <source src="4.mp3"type="audio/mp3">
-            </audio>
- </body>
- <body style="text-align: center;">
-            <audio controls>
-                    <source src="5.mp3"type="audio/mp3">
-            </audio>
- </body>
- <body style="text-align: center;">
-            <audio controls>
-                    <source src="6.mp3"type="audio/mp3">
-            </audio>
- </body>
- 
+
+    // speed = distance moved this frame
+    const dx = mouseX - prevX;
+    const dy = mouseY - prevY;
+    speed = Math.hypot(dx, dy);
+
+    // spawn a few sparks under the cursor, direction based on movement
+    const count = Math.min(4, Math.floor(speed / 6) + 1);
+    for (let i = 0; i < count; i++) {
+      spawnParticle(mouseX, mouseY, dx, dy);
+    }
+
+    // fast movement => ripple
+    if (speed > 55 && Math.random() < 0.5) {
+      spawnRipple(mouseX, mouseY);
+    }
+  }, { passive: true });
+
+  window.addEventListener('pointerleave', () => {
+    active = false;
+    glow.classList.remove('show');
+    ring.classList.remove('show');
+  });
+
+  // touch
+  let touchTimer;
+  window.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    prevX = mouseX; prevY = mouseY;
+    mouseX = t.clientX; mouseY = t.clientY;
+    const dx = mouseX - prevX, dy = mouseY - prevY;
+    speed = Math.hypot(dx, dy);
+
+    if (!active) { active = true; glow.classList.add('show'); ring.classList.add('show'); }
+    for (let i = 0; i < 3; i++) spawnParticle(mouseX, mouseY, dx, dy);
+
+    clearTimeout(touchTimer);
+    touchTimer = setTimeout(() => {
+      active = false;
+      glow.classList.remove('show');
+      ring.classList.remove('show');
+    }, 1200);
+  }, { passive: true });
+
+  // ---------- spawners ----------
+  function spawnParticle(x, y, dx, dy) {
+    if (particles.length >= MAX_PARTICLES) particles.shift();
+
+    // random spread, biased opposite to movement for a "trail" feel
+    const spread = 1.6;
+    const ang = Math.atan2(-dy, -dx) + (Math.random() - 0.5) * spread;
+    const spd = Math.random() * 1.6 + 0.3;
+
+    particles.push({
+      x: x + (Math.random() - 0.5) * 14,
+      y: y + (Math.random() - 0.5) * 14,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 0.35, // slight upward drift
+      life: 1,
+      decay: 0.018 + Math.random() * 0.02,
+      size: 1.2 + Math.random() * 2.6,
+      hue: 265 + Math.random() * 35
+    });
+  }
+
+  function spawnRipple(x, y) {
+    if (ripples.length > 12) ripples.shift();
+    ripples.push({
+      x, y,
+      r: 6,
+      maxR: 90 + Math.random() * 70,
+      life: 1,
+      decay: 0.022
+    });
+  }
+
+  // ---------- animation loop ----------
+  function loop() {
+    ctx.clearRect(0, 0, W, H);
+
+    // smooth followers
+    smoothX += (mouseX - smoothX) * 0.22;
+    smoothY += (mouseY - smoothY) * 0.22;
+
+    // glow (slow trailing)
+    glow.style.transform = `translate(${smoothX}px, ${smoothY}px) translate(-50%, -50%)`;
+
+    // ring (snappy, slightly stretched by speed)
+    const stretch = 1 + Math.min(speed / 120, 0.9);
+    ring.style.transform = `translate(${smoothX}px, ${smoothY}px) translate(-50%, -50%) scale(${stretch})`;
+    ring.style.borderColor = `rgba(190,150,255,${0.45 + Math.min(speed / 140, 0.5)})`;
+
+    // ---- ripples ----
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += (rp.maxR - rp.r) * 0.06;
+      rp.life -= rp.decay;
+
+      if (rp.life <= 0) { ripples.splice(i, 1); continue; }
+
+      const alpha = rp.life * 0.55;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(175, 130, 255, ${alpha})`;
+      ctx.lineWidth = 2 * rp.life;
+      ctx.shadowColor = 'rgba(160, 110, 255, 0.9)';
+      ctx.shadowBlur = 18;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // ---- particles ----
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.015;      // gravity
+      p.vx *= 0.985;
+      p.vy *= 0.985;
+      p.life -= p.decay;
+
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+
+      const alpha = p.life;
+      const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2.6);
+      grad.addColorStop(0, `hsla(${p.hue}, 100%, 82%, ${alpha})`);
+      grad.addColorStop(0.4, `hsla(${p.hue}, 95%, 68%, ${alpha * 0.7})`);
+      grad.addColorStop(1, `hsla(${p.hue}, 90%, 60%, 0)`);
+
+      ctx.beginPath();
+      ctx.fillStyle = grad;
+      ctx.arc(p.x, p.y, p.size * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    speed *= 0.92; // decay speed
+    requestAnimationFrame(loop);
+  }
+  loop();
+})();
+</script>
 </body>
-<a style="text-align:center">
-    سازنده ی وبسایت: محمد طاها اسدیان 
-</a>
-</div>
-        <a style="color: yellowgreen; text-align: center;size: 50px;fa-solid fa-phone-volume" href="tel:+989012144760"> 09012144760<br></a>
-        <div>
+</html>
